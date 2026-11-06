@@ -914,7 +914,7 @@ const DB = (() => {
     persist({ tipo: 'exclusao', colecao: 'contas', id, excluido_em });
   }
 
-  function listarContas({ busca, status, ordenar } = {}) {
+  function listarContas({ busca, status, ordenar, periodoVenda } = {}) {
     let lista = [...data.contas];
     if (busca && busca.trim()) {
       const q = busca.trim().toLowerCase();
@@ -925,6 +925,25 @@ const DB = (() => {
     }
     if (status && status !== 'Todas') {
       lista = lista.filter(c => c.status === status);
+    }
+    if (status === 'Vendida' && ['hoje', 'ontem', 'semana', 'mes'].includes(periodoVenda)) {
+      const inicio = new Date();
+      inicio.setHours(0, 0, 0, 0);
+      const fim = new Date(inicio);
+      fim.setDate(fim.getDate() + 1);
+      if (periodoVenda === 'ontem') {
+        fim.setTime(inicio.getTime());
+        inicio.setDate(inicio.getDate() - 1);
+      } else if (periodoVenda === 'semana') {
+        inicio.setDate(inicio.getDate() - (inicio.getDay() + 6) % 7);
+      } else if (periodoVenda === 'mes') {
+        inicio.setDate(1);
+      }
+      lista = lista.filter(c => {
+        if (!c.data_venda) return false;
+        const dataVenda = new Date(c.data_venda);
+        return dataVenda >= inicio && dataVenda < fim;
+      });
     }
     switch (ordenar) {
       case 'antiga':       lista.sort((a, b) => a.criado_em.localeCompare(b.criado_em)); break;

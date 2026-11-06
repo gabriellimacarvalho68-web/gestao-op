@@ -154,6 +154,7 @@ button.stat-clicavel .sub { color: var(--primary); font-weight: 600; }
   flex-wrap: wrap; gap: 8px;
   margin-bottom: 10px; font-size: 13px; color: var(--ink-2);
 }
+.sort-row[hidden] { display: none; }
 .sort-row select {
   font-family: inherit; font-size: 13px; color: var(--primary);
   border: none; background: none; outline: none; text-align: right;

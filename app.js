@@ -421,7 +421,7 @@ const APP_PREFS = (() => {
 })();
 
 // Estado da lista (persiste enquanto navega)
-const listaState = { busca: '', status: 'Todas', ordenar: 'recente' };
+const listaState = { busca: '', status: 'Todas', ordenar: 'recente', periodoVenda: 'todas' };
 const farmListaState = { busca: '', status: 'Todas', ordenar: 'recente' };
 
 function esc(s) {
@@ -1045,6 +1045,17 @@ function renderLista() {
     <div class="chips" id="chips">
       ${statusList.map(s => `<button class="chip ${listaState.status === s ? 'active' : ''}" data-status="${s}">${s}</button>`).join('')}
     </div>
+    <div class="sort-row" id="filtro-periodo-venda" ${listaState.status === 'Vendida' ? '' : 'hidden'}>
+      <label>Data da venda:
+        <select id="periodo-venda">
+          <option value="todas">Todas as datas</option>
+          <option value="hoje">Hoje</option>
+          <option value="ontem">Ontem</option>
+          <option value="semana">Esta semana</option>
+          <option value="mes">Este mês</option>
+        </select>
+      </label>
+    </div>
     <div class="sort-row">
       <span id="count"></span>
       <label>Ordenar:
@@ -1061,8 +1072,10 @@ function renderLista() {
 
   const $busca = document.getElementById('lista-search');
   const $ordenar = document.getElementById('ordenar');
+  const $periodoVenda = document.getElementById('periodo-venda');
   $busca.value = listaState.busca;
   $ordenar.value = listaState.ordenar;
+  $periodoVenda.value = listaState.periodoVenda;
 
   function refresh() {
     const contas = DB.listarContas(listaState);
@@ -1075,10 +1088,12 @@ function renderLista() {
 
   $busca.addEventListener('input', () => { listaState.busca = $busca.value; refresh(); });
   $ordenar.addEventListener('change', () => { listaState.ordenar = $ordenar.value; refresh(); });
+  $periodoVenda.addEventListener('change', () => { listaState.periodoVenda = $periodoVenda.value; refresh(); });
   document.getElementById('chips').addEventListener('click', e => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
     listaState.status = chip.dataset.status;
+    document.getElementById('filtro-periodo-venda').hidden = listaState.status !== 'Vendida';
     document.querySelectorAll('.chip').forEach(c =>
       c.classList.toggle('active', c.dataset.status === listaState.status));
     refresh();
