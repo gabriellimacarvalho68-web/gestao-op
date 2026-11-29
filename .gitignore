@@ -2,3 +2,5 @@ node_modules/
 dist/
 builder*.log
 supabase/.temp/
+.playwright-cli/
+output/playwright/

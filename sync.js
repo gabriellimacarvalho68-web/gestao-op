@@ -160,14 +160,16 @@ const GESTAO_OP_SYNC = (() => {
     dados.sync_exclusoes = exclusoes.dados;
     const contas = mesclarColecao(remoto.contas, local.contas, exclusoes.dados, 'contas');
     const farm = mesclarColecao(remoto.farm, local.farm, exclusoes.dados, 'farm');
+    const fornecedores = mesclarColecao(remoto.fornecedores, local.fornecedores, [], 'fornecedores');
     dados.contas = contas.dados;
     dados.farm = farm.dados;
+    dados.fornecedores = fornecedores.dados;
     const idsExcluidos = new Set(exclusoes.dados.map(chaveExclusao));
     const historico = mesclarColecao(remoto.historico, local.historico, [], 'historico');
     const farmHistorico = mesclarColecao(remoto.farm_historico, local.farm_historico, [], 'farm_historico');
     dados.historico = historico.dados.filter(item => !idsExcluidos.has(`contas:${item.conta_id}`));
     dados.farm_historico = farmHistorico.dados.filter(item => !idsExcluidos.has(`farm:${item.farm_id}`));
-    return { dados, mudou: exclusoes.mudouLocal || contas.mudouLocal || farm.mudouLocal || historico.mudouLocal || farmHistorico.mudouLocal };
+    return { dados, mudou: exclusoes.mudouLocal || contas.mudouLocal || farm.mudouLocal || fornecedores.mudouLocal || historico.mudouLocal || farmHistorico.mudouLocal };
   }
 
   function temAlteracaoPendente(config = read()) {

@@ -7,7 +7,7 @@
 const DB = (() => {
   const KEY = 'gestao-op-v1';
 
-  const STATUS = ['Comprada', 'Vendida', 'Shop', 'Monetizada', 'Ambos', 'Nada'];
+  const STATUS = ['Comprada', 'Vendida', 'Shop', 'LIVE Studio', 'Monetizada', 'Ambos', 'Nada'];
 
   // Estágios do farm (módulo independente de contas)
   const FARM_STATUS = ['Crescendo', 'Shop aceito', 'Monetizada', 'Sem nada', 'Vendida'];
@@ -98,6 +98,42 @@ const DB = (() => {
     return t;
   }
 
+  function chaveFornecedor(nome) {
+    return String(nome || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+  }
+
+  function garantirFornecedorNaLista(lista, nome, criadoEm) {
+    const nomeLimpo = String(nome || '').trim().replace(/\s+/g, ' ');
+    const chave = chaveFornecedor(nomeLimpo);
+    if (!chave) return null;
+    let fornecedor = lista.find(f => chaveFornecedor(f.nome) === chave);
+    if (!fornecedor) {
+      fornecedor = {
+        id: uuid(),
+        nome: nomeLimpo,
+        criado_em: criadoEm || now(),
+        atualizado_em: criadoEm || now(),
+      };
+      lista.push(fornecedor);
+    }
+    return fornecedor;
+  }
+
+  function normalizarFornecedores(obj) {
+    const origem = Array.isArray(obj.fornecedores) ? obj.fornecedores : [];
+    const unicos = [];
+    origem.forEach(f => {
+      if (!f || !String(f.nome || '').trim()) return;
+      const existente = garantirFornecedorNaLista(unicos, f.nome, f.criado_em);
+      if (existente && f.id) existente.id = f.id;
+      if (existente) existente.atualizado_em = f.atualizado_em || existente.atualizado_em;
+    });
+    (obj.contas || []).forEach(c => garantirFornecedorNaLista(unicos, c.fornecedor, c.criado_em));
+    return unicos;
+  }
+
   // Congela, uma única vez, o custo de recursos/proxies calculado pela
   // fórmula antiga (custo_total do recurso dividido pelas contas que o
   // usavam). Preserva o lucro já realizado ao aposentar o sistema de
@@ -137,6 +173,7 @@ const DB = (() => {
         obj.ofertas_historico = obj.ofertas_historico || [];
         obj.ofertas_grupos = obj.ofertas_grupos || [];
         obj.emails = obj.emails || [];
+        obj.fornecedores = normalizarFornecedores(obj);
         obj.ttpost = normalizarTtpost(obj.ttpost);
         obj.meta_anual = obj.meta_anual != null ? obj.meta_anual : 10000;
         obj.contas.forEach(c => {
@@ -159,7 +196,7 @@ const DB = (() => {
         return obj;
       }
     } catch (e) { /* dados corrompidos: recomeça vazio */ }
-    return { contas: [], historico: [], sync_exclusoes: [], farm: [], farm_historico: [], farm_recursos: [], farm_custos_mensais: [], farm_lotes: [], farm_custos_fixos: [], ofertas: [], ofertas_historico: [], ofertas_grupos: [], emails: [], ttpost: ttpostVazio(), meta_anual: 10000 };
+    return { contas: [], historico: [], sync_exclusoes: [], fornecedores: [], farm: [], farm_historico: [], farm_recursos: [], farm_custos_mensais: [], farm_lotes: [], farm_custos_fixos: [], ofertas: [], ofertas_historico: [], ofertas_grupos: [], emails: [], ttpost: ttpostVazio(), meta_anual: 10000 };
   }
 
   let data = load();
@@ -783,6 +820,7 @@ const DB = (() => {
       atualizado_em: now(),
     };
     data.contas.push(conta);
+    garantirFornecedorNaLista(data.fornecedores, conta.fornecedor, conta.criado_em);
     addHistorico(conta.id, 'Conta criada', `Conta @${conta.username} cadastrada.`);
     addHistorico(conta.id, 'Compra registrada', `Compra de ${fmtBRL(conta.preco_compra)} — fornecedor ${conta.fornecedor}.`);
     persist({ tipo: 'nova_conta', colecao: 'contas', id: conta.id });
@@ -808,6 +846,7 @@ const DB = (() => {
         if (v !== conta[k]) { conta[k] = v; mudou = true; }
       }
     });
+    if (campos.fornecedor != null) garantirFornecedorNaLista(data.fornecedores, conta.fornecedor);
     if (campos.anunciada !== undefined) {
       const anunciada = campos.anunciada === true || campos.anunciada === 1 || campos.anunciada === 'true';
       if (anunciada !== (conta.anunciada === true)) {
@@ -923,7 +962,11 @@ const DB = (() => {
         (c.fornecedor || '').toLowerCase().includes(q)
       );
     }
-    if (status && status !== 'Todas') {
+    if (status === 'Disponíveis') {
+      lista = lista.filter(c => c.preco_venda == null);
+    } else if (status === 'Anunciadas') {
+      lista = lista.filter(c => c.anunciada === true);
+    } else if (status && status !== 'Todas') {
       lista = lista.filter(c => c.status === status);
     }
     if (status === 'Vendida' && ['hoje', 'ontem', 'semana', 'mes'].includes(periodoVenda)) {
@@ -958,6 +1001,60 @@ const DB = (() => {
     return data.historico
       .filter(h => h.conta_id === id)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+  }
+
+  // Fornecedores são cadastrados uma vez e vinculados às contas pelo nome
+  // normalizado, preservando backups antigos que só guardavam texto livre.
+  function listarFornecedores() {
+    return data.fornecedores.map(f => {
+      const chave = chaveFornecedor(f.nome);
+      const contas = data.contas.filter(c => chaveFornecedor(c.fornecedor) === chave);
+      const vendidas = contas.filter(c => c.preco_venda != null);
+      return {
+        ...f,
+        contas: contas.length,
+        vendidas: vendidas.length,
+        investido: contas.reduce((s, c) => s + Number(c.preco_compra || 0), 0),
+        lucro: vendidas.reduce((s, c) => s + Number(c.lucro || 0), 0),
+      };
+    }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }
+
+  function criarFornecedor(nome) {
+    const nomeLimpo = String(nome || '').trim().replace(/\s+/g, ' ');
+    if (!nomeLimpo) throw new Error('Nome do fornecedor é obrigatório.');
+    if (data.fornecedores.some(f => chaveFornecedor(f.nome) === chaveFornecedor(nomeLimpo)))
+      throw new Error('Este fornecedor já está cadastrado.');
+    const fornecedor = garantirFornecedorNaLista(data.fornecedores, nomeLimpo);
+    persist();
+    return fornecedor;
+  }
+
+  function renomearFornecedor(id, nome) {
+    const fornecedor = data.fornecedores.find(f => f.id === id);
+    if (!fornecedor) throw new Error('Fornecedor não encontrado.');
+    const nomeLimpo = String(nome || '').trim().replace(/\s+/g, ' ');
+    if (!nomeLimpo) throw new Error('Nome do fornecedor é obrigatório.');
+    const duplicado = data.fornecedores.find(f => f.id !== id && chaveFornecedor(f.nome) === chaveFornecedor(nomeLimpo));
+    if (duplicado) throw new Error('Este fornecedor já está cadastrado.');
+    const chaveAntiga = chaveFornecedor(fornecedor.nome);
+    data.contas.filter(c => chaveFornecedor(c.fornecedor) === chaveAntiga).forEach(c => {
+      c.fornecedor = nomeLimpo;
+      c.atualizado_em = now();
+    });
+    fornecedor.nome = nomeLimpo;
+    fornecedor.atualizado_em = now();
+    persist();
+    return fornecedor;
+  }
+
+  function excluirFornecedor(id) {
+    const fornecedor = data.fornecedores.find(f => f.id === id);
+    if (!fornecedor) return;
+    if (data.contas.some(c => chaveFornecedor(c.fornecedor) === chaveFornecedor(fornecedor.nome)))
+      throw new Error('Não é possível excluir um fornecedor que possui contas cadastradas.');
+    data.fornecedores = data.fornecedores.filter(f => f.id !== id);
+    persist();
   }
 
   // ============================================================
@@ -1854,11 +1951,12 @@ const DB = (() => {
   function exportar() {
     return JSON.stringify({
       app: 'gestao-op',
-      versao: 12,
+      versao: 13,
       exportado_em: now(),
       meta_anual: data.meta_anual,
       emails: data.emails,
       contas: data.contas,
+      fornecedores: data.fornecedores,
       historico: data.historico,
       sync_exclusoes: data.sync_exclusoes,
       farm: data.farm,
@@ -1922,6 +2020,7 @@ const DB = (() => {
     migrarCustoRecursosLegado(farm, farmRecursos);
     data = {
       contas: obj.contas, historico: obj.historico, sync_exclusoes: syncExclusoes,
+      fornecedores: normalizarFornecedores({ fornecedores: obj.fornecedores, contas: obj.contas }),
       farm, farm_historico: farmHist, farm_recursos: farmRecursos, farm_custos_mensais: farmCustosMensais,
       farm_lotes: farmLotes, farm_custos_fixos: farmCustosFixos,
       ofertas, ofertas_historico: ofertasHist, ofertas_grupos: ofertasGrupos,
@@ -1954,6 +2053,7 @@ const DB = (() => {
     STATUS, FARM_STATUS, OFERTAS_CATEGORIAS, TTPOST_CUSTO_BASES, TTPOST_ESCOPOS,
     criarConta, atualizarConta, alterarStatus, registrarVenda, cancelarVenda, excluirConta,
     getConta, listarContas, historicoDaConta,
+    listarFornecedores, criarFornecedor, renomearFornecedor, excluirFornecedor,
     indicadores, lucroMensal,
     criarFarm, atualizarFarm, alterarStatusFarm, registrarVendaFarm, cancelarVendaFarm, excluirFarm,
     getFarm, listarFarm, historicoDoFarm, indicadoresFarm,

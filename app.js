@@ -552,6 +552,7 @@ function router() {
 
   if (hash === '#/' || hash === '#') renderDashboard();
   else if (parts[0] === 'contas') renderLista();
+  else if (parts[0] === 'fornecedores') renderFornecedores();
   else if (parts[0] === 'nova') renderCadastro();
   else if (parts[0] === 'backup') renderBackup();
   else if (parts[0] === 'ttpost') renderTtpost();
@@ -617,7 +618,7 @@ function contaItemHTML(c) {
       <div class="info">
         <div class="username">@${esc(c.username.replace(/^@/, ''))}</div>
         <div class="meta">${esc(c.fornecedor || 'Sem fornecedor')}</div>
-        <span class="badge ${esc(c.status)}">${esc(c.status)}</span>
+        <span class="badge ${esc(badgeSlug(c.status))}">${esc(c.status)}</span>
         <span class="anuncio-status ${anuncio ? 'anunciada' : 'pendente'}"><span class="anuncio-dot"></span>${anuncio ? 'Anunciada' : 'Não anunciada'}</span>
       </div>
       <div class="fin">
@@ -1028,7 +1029,7 @@ function compactBRL(v) {
    LISTA DE CONTAS  (#/contas)
    ============================================================ */
 function renderLista() {
-  const statusList = ['Todas', ...DB.STATUS];
+  const statusList = ['Todas', 'Disponíveis', 'Anunciadas', ...DB.STATUS];
 
   $view.innerHTML = `
     <a class="back-link" href="#/">
@@ -1038,7 +1039,10 @@ function renderLista() {
     <div class="page-head">
       <div class="page-head-row">
         <div><h1>Contas</h1></div>
-        <a class="btn-small" href="#/nova">+ Nova conta</a>
+        <div class="page-actions">
+          <a class="btn-small btn-small-secondary" href="#/fornecedores">Fornecedores</a>
+          <a class="btn-small" href="#/nova">+ Nova conta</a>
+        </div>
       </div>
     </div>
     ${searchHTML('lista-search', 'Pesquisar username ou fornecedor')}
@@ -1103,6 +1107,118 @@ function renderLista() {
 }
 
 /* ============================================================
+   FORNECEDORES  (#/fornecedores)
+   ============================================================ */
+function renderFornecedores() {
+  const fornecedores = DB.listarFornecedores();
+  const totalContas = fornecedores.reduce((s, f) => s + f.contas, 0);
+  const lucroTotal = fornecedores.reduce((s, f) => s + f.lucro, 0);
+
+  $view.innerHTML = `
+    <a class="back-link" href="#/contas">
+      <svg viewBox="0 0 12 12"><path d="M8 1L3 6l5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      Compra e Venda
+    </a>
+    <div class="page-head">
+      <h1>Fornecedores</h1>
+      <div class="subtitle">Cadastro único e resultados das contas compradas</div>
+    </div>
+
+    <div class="stats-grid fornecedor-stats">
+      <div class="stat"><div class="label">Fornecedores</div><div class="value">${fornecedores.length}</div></div>
+      <div class="stat"><div class="label">Contas compradas</div><div class="value">${totalContas}</div></div>
+      <div class="stat wide"><div class="label">Lucro gerado</div><div class="value ${lucroTotal >= 0 ? 'pos' : 'neg'}">${fmtBRL(lucroTotal)}</div><div class="sub">Somente contas já vendidas</div></div>
+    </div>
+
+    <form id="form-fornecedor" class="fornecedor-form" novalidate>
+      <div class="form-group">
+        <label>Novo fornecedor</label>
+        <div class="inline-form-row">
+          <input name="nome" type="text" placeholder="Nome do fornecedor" autocomplete="off">
+          <button class="btn-small" type="submit">Cadastrar</button>
+        </div>
+      </div>
+      <div class="form-error" id="fornecedor-error"></div>
+    </form>
+
+    <div class="section-row"><h2>Todos os fornecedores</h2><span class="sec-note">Sem nomes repetidos</span></div>
+    <div id="fornecedor-lista" class="fornecedor-lista">
+      ${fornecedores.length ? fornecedores.map(f => `
+        <article class="fornecedor-card">
+          <div class="fornecedor-head">
+            <strong>${esc(f.nome)}</strong>
+            <div class="fornecedor-actions">
+              <button class="btn-mini" type="button" data-edit-fornecedor="${f.id}">Editar</button>
+              ${f.contas === 0 ? `<button class="ei-del" type="button" data-del-fornecedor="${f.id}" aria-label="Excluir fornecedor">Excluir</button>` : ''}
+            </div>
+          </div>
+          <div class="fornecedor-metricas">
+            <div><span>Contas compradas</span><b>${f.contas}</b></div>
+            <div><span>Já vendidas</span><b>${f.vendidas}</b></div>
+            <div><span>Total investido</span><b>${fmtBRL(f.investido)}</b></div>
+            <div><span>Lucro gerado</span><b class="${f.lucro >= 0 ? 'pos' : 'neg'}">${fmtBRL(f.lucro)}</b></div>
+          </div>
+        </article>`).join('') : '<div class="card empty"><p>Nenhum fornecedor cadastrado.</p></div>'}
+    </div>
+  `;
+
+  document.getElementById('form-fornecedor').addEventListener('submit', e => {
+    e.preventDefault();
+    const nome = new FormData(e.target).get('nome');
+    try {
+      DB.criarFornecedor(nome);
+      toast('Fornecedor cadastrado ✓');
+      renderFornecedores();
+    } catch (err) {
+      const el = document.getElementById('fornecedor-error');
+      el.textContent = err.message;
+      el.classList.add('show');
+    }
+  });
+
+  document.querySelectorAll('[data-edit-fornecedor]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const fornecedor = fornecedores.find(f => f.id === btn.dataset.editFornecedor);
+      if (!fornecedor) return;
+      openSheet(`
+        <h3>Editar fornecedor</h3>
+        <form id="sheet-fornecedor" novalidate>
+          <div class="form-group"><label>Nome</label><input name="nome" value="${esc(fornecedor.nome)}"></div>
+          <div class="form-error" id="sheet-fornecedor-error"></div>
+          <button class="btn btn-primary" type="submit">Salvar</button>
+          <button class="btn btn-secondary" id="sheet-fornecedor-cancel" type="button">Cancelar</button>
+        </form>
+      `, sheet => {
+        sheet.querySelector('#sheet-fornecedor').addEventListener('submit', e => {
+          e.preventDefault();
+          try {
+            DB.renomearFornecedor(fornecedor.id, new FormData(e.target).get('nome'));
+            closeSheet();
+            toast('Fornecedor atualizado ✓');
+            renderFornecedores();
+          } catch (err) {
+            const el = sheet.querySelector('#sheet-fornecedor-error');
+            el.textContent = err.message;
+            el.classList.add('show');
+          }
+        });
+        sheet.querySelector('#sheet-fornecedor-cancel').addEventListener('click', closeSheet);
+      });
+    });
+  });
+
+  document.querySelectorAll('[data-del-fornecedor]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!confirm('Excluir este fornecedor?')) return;
+      try {
+        DB.excluirFornecedor(btn.dataset.delFornecedor);
+        renderFornecedores();
+      } catch (err) { toast(err.message); }
+    });
+  });
+}
+
+/* ============================================================
    CADASTRO  (#/nova)
    ============================================================ */
 function renderCadastro() {
@@ -1128,7 +1244,8 @@ function renderCadastro() {
       </div>
       <div class="form-group">
         <label>Nome do fornecedor <span class="req">*</span></label>
-        <input name="fornecedor" type="text" placeholder="Quem vendeu a conta">
+        <input name="fornecedor" type="text" list="fornecedores-cadastro" placeholder="Quem vendeu a conta">
+        <datalist id="fornecedores-cadastro">${DB.listarFornecedores().map(f => `<option value="${esc(f.nome)}"></option>`).join('')}</datalist>
       </div>
       <div class="form-group">
         <label>Valor da compra (R$) <span class="req">*</span></label>
@@ -1207,7 +1324,7 @@ function renderDetalhes(id) {
       <div class="page-head-row">
         <div>
           <h1>@${esc(c.username.replace(/^@/, ''))}</h1>
-          <span class="badge ${esc(c.status)}">${esc(c.status)}</span>
+          <span class="badge ${esc(badgeSlug(c.status))}">${esc(c.status)}</span>
         </div>
         <button class="btn-small" id="btn-status">Alterar status</button>
       </div>
@@ -2947,7 +3064,8 @@ function renderEditarConta(id) {
       </div>
       <div class="form-group">
         <label>Nome do fornecedor</label>
-        <input name="fornecedor" type="text" value="${esc(c.fornecedor)}">
+        <input name="fornecedor" type="text" list="fornecedores-edicao" value="${esc(c.fornecedor)}">
+        <datalist id="fornecedores-edicao">${DB.listarFornecedores().map(f => `<option value="${esc(f.nome)}"></option>`).join('')}</datalist>
       </div>
       <div class="form-group">
         <label>Valor da compra (R$) <span class="req">*</span></label>

@@ -68,6 +68,7 @@ h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; color: var(--ink
 .page-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .page-head-row > div { min-width: 0; } /* deixa o título quebrar em vez de empurrar o botão */
 .page-head-row .btn-small, .page-head-row .btn-icon { flex: none; }
+.page-actions { display: flex; align-items: center; gap: 8px; }
 
 /* ---------- Cards ---------- */
 .card {
@@ -203,6 +204,7 @@ button.stat-clicavel .sub { color: var(--primary); font-weight: 600; }
 .badge.Monetizada { background: #F1EAFE; color: #6C3FD1; }
 .badge.Ambos      { background: #E0F4F6; color: #00697A; }
 .badge.Nada       { background: #EFEFF1; color: var(--ink-2); }
+.badge.LIVEStudio { background: #FFE8F3; color: #B51F69; }
 
 /* Situação do anúncio das contas do farm */
 .anuncio-status {
@@ -297,6 +299,7 @@ button.stat-clicavel .sub { color: var(--primary); font-weight: 600; }
   text-decoration: none; border: none; cursor: pointer;
   font-family: inherit;
 }
+.btn-small-secondary { background: #E9E9EB; color: var(--ink); }
 
 .btn-icon {
   width: 40px; height: 40px; border-radius: 50%;
@@ -472,6 +475,24 @@ button.stat-clicavel .sub { color: var(--primary); font-weight: 600; }
 .section-row a { font-size: 14px; color: var(--primary); text-decoration: none; font-weight: 500; }
 .sec-note { font-size: 12px; color: var(--ink-3); font-weight: 500; }
 .sec-link { background: none; border: none; color: var(--primary); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 0; }
+
+/* Fornecedores de Compra e Venda */
+.fornecedor-stats { margin-bottom: 18px; }
+.fornecedor-form { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-card); }
+.inline-form-row { display: flex; align-items: center; gap: 10px; }
+.inline-form-row input { flex: 1; min-width: 0; }
+.inline-form-row .btn-small { flex: none; }
+.fornecedor-lista { display: flex; flex-direction: column; gap: 10px; }
+.fornecedor-card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-card); }
+.fornecedor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--hairline); }
+.fornecedor-head strong { min-width: 0; overflow-wrap: anywhere; }
+.fornecedor-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.fornecedor-metricas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; padding-top: 14px; }
+.fornecedor-metricas div { display: flex; flex-direction: column; gap: 3px; }
+.fornecedor-metricas span { color: var(--ink-2); font-size: 11px; }
+.fornecedor-metricas b { font-size: 14px; }
+.fornecedor-metricas b.pos { color: var(--success-ink); }
+.fornecedor-metricas b.neg { color: var(--danger); }
 
 /* ============================================================
    V2 — Centro de Operações
@@ -871,6 +892,10 @@ button.stat-clicavel .sub { color: var(--primary); font-weight: 600; }
 }
 
 @media (max-width: 430px) {
+  .page-actions { width: 100%; }
+  .page-actions .btn-small { flex: 1; text-align: center; padding-left: 10px; padding-right: 10px; }
+  .inline-form-row { align-items: stretch; flex-direction: column; }
+  .inline-form-row .btn-small { text-align: center; }
   .email-item { flex-direction: column; align-items: stretch; }
   .ei-actions { width: 100%; flex-direction: row; align-items: center; justify-content: flex-end; }
   .ei-actions .btn-mini { flex: 1; min-width: 0; }
