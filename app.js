@@ -3834,7 +3834,7 @@ function abrirSheetCustoFixo(item) {
 /* ============================================================
    EMAILS  (#/emails)
    ============================================================ */
-const emailState = { filtro: 'Disponível' };
+const emailState = { filtro: 'Disponível', busca: '' };
 
 function emailItemHTML(e) {
   const usado = e.status === 'Usado';
@@ -3854,7 +3854,6 @@ function emailItemHTML(e) {
 
 function renderEmails() {
   const cont = DB.contarEmails();
-  const lista = DB.listarEmails(emailState.filtro === 'Todos' ? null : emailState.filtro);
   const filtros = [['Disponível', 'Disponíveis'], ['Usado', 'Usados'], ['Todos', 'Todos']];
 
   $view.innerHTML = `
@@ -3878,11 +3877,8 @@ function renderEmails() {
       ${filtros.map(([v, r]) => `<button class="chip ${emailState.filtro === v ? 'active' : ''}" data-filtro="${v}">${r}</button>`).join('')}
     </div>
 
-    <div id="emails-lista">
-      ${lista.length
-        ? lista.map(emailItemHTML).join('')
-        : `<div class="card empty"><p>Nenhum email aqui.<br>Toque em <strong>+ Adicionar</strong> e cole no formato <strong>email:senha</strong>.</p></div>`}
-    </div>
+    ${searchHTML('emails-busca', 'Buscar email')}
+    <div id="emails-lista"></div>
   `;
 
   // Adicionar emails em massa
@@ -3929,21 +3925,33 @@ function renderEmails() {
 
   // Ações da lista
   const $lista = document.getElementById('emails-lista');
-  $lista.querySelectorAll('[data-emcopy]').forEach(btn => {
-    btn.addEventListener('click', () => {
+  const $busca = document.getElementById('emails-busca');
+  $busca.value = emailState.busca;
+  function atualizarListaEmails() {
+    const termo = emailState.busca.trim().toLocaleLowerCase('pt-BR');
+    const lista = DB.listarEmails(emailState.filtro === 'Todos' ? null : emailState.filtro)
+      .filter(e => String(e.email || '').toLocaleLowerCase('pt-BR').includes(termo));
+    $lista.innerHTML = lista.length
+      ? lista.map(emailItemHTML).join('')
+      : termo
+        ? '<div class="card empty"><p>Nenhum email encontrado para esta busca.</p></div>'
+        : '<div class="card empty"><p>Nenhum email aqui.<br>Toque em <strong>+ Adicionar</strong> e cole no formato <strong>email:senha</strong>.</p></div>';
+  }
+  $busca.addEventListener('input', () => { emailState.busca = $busca.value; atualizarListaEmails(); });
+  atualizarListaEmails();
+  $lista.addEventListener('click', event => {
+    const btn = event.target.closest('[data-emcopy], [data-toggle], [data-del]');
+    if (!btn || !$lista.contains(btn)) return;
+    if (btn.hasAttribute('data-emcopy')) {
       const em = DB.listarEmails(null).find(x => x.id === btn.dataset.emcopy);
       if (!em) return;
       const valor = btn.dataset.campo === 'senha' ? em.senha : em.email;
       copiarTexto(valor).then(() => toast('Copiado ✓')).catch(() => toast('Não foi possível copiar'));
-    });
-  });
-  $lista.querySelectorAll('[data-toggle]').forEach(btn => {
-    btn.addEventListener('click', () => { DB.alternarEmail(btn.dataset.toggle); renderEmails(); });
-  });
-  $lista.querySelectorAll('[data-del]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    } else if (btn.hasAttribute('data-toggle')) {
+      DB.alternarEmail(btn.dataset.toggle); renderEmails();
+    } else {
       if (confirm('Excluir este email?')) { DB.excluirEmail(btn.dataset.del); renderEmails(); }
-    });
+    }
   });
 }
 
